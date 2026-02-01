@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ошибка - Owen Cloud</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .error-container {
+            background-color: white;
+            border: 1px solid #e74c3c;
+            border-radius: 5px;
+            padding: 30px;
+            text-align: center;
+            margin-top: 50px;
+        }
+        .error-icon {
+            font-size: 48px;
+            color: #e74c3c;
+            margin-bottom: 20px;
+        }
+        .error-message {
+            color: #c0392b;
+            font-size: 1.2em;
+            margin-bottom: 20px;
+        }
+        .back-button {
+            display: inline-block;
+            background-color: #3498db;
+            color: white;
+            padding: 10px 20px;
+            text-decoration: none;
+            border-radius: 5px;
+            margin-top: 20px;
+        }
+        .back-button:hover {
+            background-color: #2980b9;
+        }
+    </style>
+</head>
+<body>
+    <div class="error-container">
+        <div class="error-icon">⚠️</div>
+        <h1>Произошла ошибка</h1>
+        <div class="error-message">
+            {{ error_message }}
+        </div>
+        <p>Пожалуйста, попробуйте позже или обратитесь к администратору.</p>
+        <a href="{{ url_for('index') }}" class="back-button">Вернуться на главную</a>
+    </div>
+</body>
+</html>
