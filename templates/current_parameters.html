@@ -1,0 +1,51 @@
+<h2>Текущие параметры (для графиков)</h2>
+
+{% if device.parameters %}
+    {% set graph_params = device.parameters|selectattr('in_graphs', 'equalto', 1)|list %}
+    
+    {% if graph_params %}
+        <table class="parameters-table">
+            <thead>
+                <tr>
+                    <th>Название</th>
+                    <th>Код</th>
+                    <th>Текущее значение</th>
+                    <th>Единица измерения</th>
+                    <th>Адрес</th>
+                    <th>Для графика</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for param in graph_params %}
+                    <tr>
+                        <td>{{ param.name }}</td>
+                        <td>{{ param.code if param.code else '-' }}</td>
+                        <td>
+                            {% if param.formatted_value %}
+                                <span class="parameter-value">
+                                    {{ param.formatted_value }}
+                                </span>
+                            {% else %}
+                                <span style="color: #e74c3c;">Нет данных</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ param.measurement.title if param.measurement else '-' }}</td>
+                        <td>{{ param.address if param.address else '-' }}</td>
+                        <td>{{ 'ДА' if param.in_graphs else '-' }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p class="last-update">
+            Всего параметров для графиков: {{ graph_params|length }}
+        </p>
+    {% else %}
+        <div class="no-data">
+            <p>Нет параметров, отмеченных для отображения на графиках.</p>
+        </div>
+    {% endif %}
+{% else %}
+    <div class="no-data">
+        <p>Параметры не найдены для этого прибора.</p>
+    </div>
+{% endif %}

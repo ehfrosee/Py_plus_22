@@ -4,79 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Детали прибора - Owen Cloud</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 20px;
-            background-color: #f5f5f5;
-        }
-        .header {
-            background-color: #3498db;
-            color: white;
-            padding: 20px;
-            border-radius: 5px;
-            margin-bottom: 20px;
-        }
-        .back-link {
-            color: white;
-            text-decoration: none;
-            margin-bottom: 10px;
-            display: inline-block;
-        }
-        .device-info {
-            background-color: white;
-            border: 1px solid #ddd;
-            border-radius: 5px;
-            padding: 20px;
-            margin-bottom: 20px;
-        }
-        .parameters-table {
-            width: 100%;
-            border-collapse: collapse;
-            background-color: white;
-            border-radius: 5px;
-            overflow: hidden;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-        .parameters-table th {
-            background-color: #2c3e50;
-            color: white;
-            padding: 12px;
-            text-align: left;
-        }
-        .parameters-table td {
-            padding: 10px;
-            border-bottom: 1px solid #ddd;
-        }
-        .parameters-table tr:hover {
-            background-color: #f9f9f9;
-        }
-        .parameter-value {
-            font-weight: bold;
-            color: #2ecc71;
-        }
-        .parameter-unit {
-            color: #7f8c8d;
-            font-size: 0.9em;
-        }
-        .no-data {
-            text-align: center;
-            padding: 20px;
-            color: #7f8c8d;
-            font-style: italic;
-        }
-        .last-update {
-            color: #7f8c8d;
-            font-size: 0.9em;
-            margin-top: 5px;
-        }
-    </style>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/device_detail.css') }}">
 </head>
 <body>
     <div class="header">
-        <a href="{{ url_for('index') }}" class="back-link">← Назад к списку приборов</a>
+        <a href="{{ url_for('index') }}" class="back-link">← На главную</a>
         <h1>📈 {{ device.name if device else 'Прибор' }}</h1>
     </div>
     
@@ -93,55 +26,53 @@
             {% if last_dates and last_dates.last_dt %}
                 <p><strong>Последние данные:</strong> {{ last_dates.last_dt | datetime }}</p>
             {% endif %}
+            
+            <a href="{{ url_for('device_detail_table', device_id=device.id) }}" 
+               class="archive-link">
+                📊 Просмотреть архивные данные
+            </a>
         </div>
         
-        <h2>Параметры прибора</h2>
+        <div class="tab-navigation">
+            <button class="tab-button active" onclick="switchTab('current')">Текущие параметры</button>
+            <button class="tab-button" onclick="switchTab('settings')">Настройки</button>
+        </div>
         
-        {% if device.parameters %}
-            <table class="parameters-table">
-                <thead>
-                    <tr>
-                        <th>Название</th>
-                        <th>Код</th>
-                        <th>Текущее значение</th>
-                        <th>Единица измерения</th>
-                        <th>Адрес</th>
-                        <th>Для графика</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for param in device.parameters %}
-                        <tr>
-                            <td>{{ param.name }}</td>
-                            <td>{{ param.code if param.code else '-' }}</td>
-                            <td>
-                                {% if param.formatted_value %}
-                                    <span class="parameter-value">
-                                        {{ param.formatted_value }}
-                                    </span>
-                                {% else %}
-                                    <span style="color: #e74c3c;">Нет данных</span>
-                                {% endif %}
-                            </td>
-                            <td>{{ param.measurement.title if param.measurement.title else '-' }}</td>
-                            <td>{{ param.address if param.address else '-' }}</td>
-                            <td>{{ 'ДА' if param.in_graphs else '-' }}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        {% else %}
-            <div class="no-data">
-                <p>Параметры не найдены для этого прибора.</p>
-            </div>
-        {% endif %}
+        <div id="current-tab" class="tab-content active">
+            {% include 'current_parameters.html' %}
+        </div>
+        
+        <div id="settings-tab" class="tab-content">
+            {% include 'settings.html' %}
+        </div>
+        
     {% else %}
         <div class="no-data">
             <p>Информация о приборе не найдена.</p>
         </div>
     {% endif %}
     
-    <footer style="margin-top: 30px; text-align: center; color: #7f8c8d;">
+    <script>
+        function switchTab(tabName) {
+            // Скрыть все вкладки
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            
+            // Убрать активный класс у всех кнопок
+            document.querySelectorAll('.tab-button').forEach(button => {
+                button.classList.remove('active');
+            });
+            
+            // Показать выбранную вкладку
+            document.getElementById(tabName + '-tab').classList.add('active');
+            
+            // Сделать кнопку активной
+            event.target.classList.add('active');
+        }
+    </script>
+    
+    <footer>
         <p>Данные обновляются в реальном времени из Owen Cloud</p>
     </footer>
 </body>
