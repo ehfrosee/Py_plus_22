@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page_title }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/results.css') }}">
+</head>
+<body>
+    <div class="header">
+        <a href="{{ url_for('search') }}" class="back-link">← Назад к поиску</a>
+        <a href="{{ url_for('index') }}" class="back-link" style="margin-left: 10px;">🏠 На главную</a>
+        <h1>📋 Результаты</h1>
+    </div>
+    
+    <div class="results-container">
+        {% if result_type == 'device' and result_data %}
+            <div class="result-card">
+                <h2>Информация об устройстве</h2>
+                
+                <div class="info-grid">
+                    <div class="info-row">
+                        <span class="info-label">ID:</span>
+                        <span class="info-value">{{ result_data.id }}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Название:</span>
+                        <span class="info-value">{{ result_data.name }}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Серийный номер:</span>
+                        <span class="info-value">{{ result_data.identifier or '—' }}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Модель:</span>
+                        <span class="info-value">{{ result_data.model or '—' }}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Количество параметров:</span>
+                        <span class="info-value">{{ result_data.parameters_count }}</span>
+                    </div>
+                </div>
+                
+                <div class="result-actions">
+                    <a href="{{ url_for('device_detail', device_id=result_data.id) }}" 
+                       class="action-button">📊 Детальная информация</a>
+                    <a href="{{ url_for('device_archive', device_id=result_data.id) }}" 
+                       class="action-button">📅 Архивные данные</a>
+                </div>
+            </div>
+            
+        {% elif result_type == 'parameter' %}
+            {# Здесь можно добавить отображение параметра #}
+            
+        {% else %}
+            <div class="no-result">
+                <p>😕 Информация не найдена</p>
+                <p>Вернитесь к <a href="{{ url_for('search') }}">поиску</a> и попробуйте снова</p>
+            </div>
+        {% endif %}
+    </div>
+    
+    <footer>
+        <p>© {{ current_year }} ООО "Мониторинг Systems". Все права защищены.</p>
+        <p>
+            <a href="{{ url_for('index') }}">Главная</a> |
+            <a href="{{ url_for('search') }}">Поиск</a> |
+            <a href="{{ url_for('contacts') }}">Контакты</a>
+        </p>
+    </footer>
+</body>
+</html>

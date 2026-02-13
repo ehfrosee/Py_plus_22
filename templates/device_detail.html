@@ -27,7 +27,7 @@
                 <p><strong>Последние данные:</strong> {{ last_dates.last_dt | datetime }}</p>
             {% endif %}
             
-            <a href="{{ url_for('device_detail_table', device_id=device.id) }}" 
+            <a href="{{ url_for('device_archive', device_id=device.id) }}"
                class="archive-link">
                 📊 Просмотреть архивные данные
             </a>

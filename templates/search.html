@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page_title }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/search.css') }}">
+</head>
+<body>
+    <div class="header">
+        <a href="{{ url_for('index') }}" class="back-link">← На главную</a>
+        <a href="{{ url_for('contacts') }}" class="back-link" style="margin-left: 10px;">📞 Контакты</a>
+        <h1>🔍 Поиск приборов и параметров</h1>
+    </div>
+    
+    <div class="search-container">
+        <form method="POST" action="{{ url_for('search') }}" class="search-form">
+            <div class="search-input-group">
+                <input type="text" 
+                       name="query" 
+                       placeholder="Введите название, серийный номер или тип прибора..." 
+                       value="{{ search_query }}"
+                       required
+                       autofocus>
+                
+                <select name="search_type" class="search-type-select">
+                    <option value="devices" {% if search_type == 'devices' %}selected{% endif %}>
+                        🔧 Искать устройства
+                    </option>
+                    <option value="parameters" {% if search_type == 'parameters' %}selected{% endif %}>
+                        📊 Искать параметры
+                    </option>
+                </select>
+                
+                <button type="submit" class="search-button">Найти</button>
+            </div>
+            
+            <div class="search-hint">
+                <small>Можно искать по названию, серийному номеру, типу устройства или названию параметра</small>
+            </div>
+        </form>
+        
+        {% if error_message %}
+            <div class="error-message">
+                <p>⚠️ {{ error_message }}</p>
+            </div>
+        {% endif %}
+        
+        {% if search_query %}
+            <div class="search-info">
+                {% if from_cache %}
+                    <div class="cache-badge">📦 Результаты из кэша</div>
+                {% endif %}
+                <p>Поиск по запросу "{{ search_query }}" занял {{ execution_time }} мс</p>
+            </div>
+        {% endif %}
+        
+{% if search_results %}
+    {% if search_results.error %}
+        <div class="error-message">
+            <p>⚠️ Ошибка при поиске: {{ search_results.error }}</p>
+        </div>
+    {% else %}
+        <div class="results-container">
+            <h2>Результаты поиска
+                {% if search_results.total > 0 %}
+                    ({{ search_results.total }})
+                {% else %}
+                    (ничего не найдено)
+                {% endif %}
+            </h2>
+
+            {% if search_results.total > 0 %}
+                {% if search_type == 'devices' %}
+                    <div class="devices-grid">
+                        {% for device in search_results.devices %}  <!-- Изменено items -> devices -->
+                            <div class="device-card">
+                                <div class="device-header">
+                                    <h3>
+                                        <a href="{{ url_for('device_detail', device_id=device.id) }}">
+                                            {{ device.name }}
+                                        </a>
+                                    </h3>
+                                    <span class="match-badge">совпадение: {{ device.match_type }}</span>
+                                </div>
+
+                                <div class="device-details">
+                                    <p><strong>ID:</strong> {{ device.id }}</p>
+                                    <p><strong>Серийный номер:</strong> {{ device.identifier or '—' }}</p>
+                                    <p><strong>Тип:</strong> {{ device.type or '—' }}</p>
+                                    <p>
+                                        <strong>Статус:</strong>
+                                        {% if device.status == 'online' %}
+                                            <span class="status-badge active">Активен</span>
+                                        {% else %}
+                                            <span class="status-badge inactive">Неактивен</span>
+                                        {% endif %}
+                                    </p>
+                                </div>
+
+                                <div class="device-actions">
+                                    <a href="{{ url_for('device_detail', device_id=device.id) }}"
+                                       class="action-link">📊 Подробнее</a>
+                                    <a href="{{ url_for('device_archive', device_id=device.id) }}"
+                                       class="action-link">📅 Архив</a>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                {% else %}  {# search_type == 'parameters' #}
+                    <table class="parameters-table">
+                        <thead>
+                            <tr>
+                                <th>Параметр</th>
+                                <th>Устройство</th>
+                                <th>Описание</th>
+                                <th>Ед. изм.</th>
+                                <th>Тип совпадения</th>
+                                <th>Действия</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for param in search_results.parameters %}  <!-- Изменено items -> parameters -->
+                                <tr>
+                                    <td>
+                                        <strong>{{ param.name }}</strong>
+                                        {% if param.in_graphs %}
+                                            <span class="graph-badge">график</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <a href="{{ url_for('device_detail', device_id=param.device_id) }}">
+                                            {{ param.device_name }}
+                                        </a>
+                                    </td>
+                                    <td>{{ param.description or '—' }}</td>
+                                    <td>{{ param.unit or '—' }}</td>
+                                    <td><span class="match-type">{{ param.match_type }}</span></td>
+                                    <td>
+                                        <a href="{{ url_for('results', device_id=param.device_id, param_id=param.id) }}"
+                                           class="action-link">👁️ Просмотр</a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                {% endif %}
+            {% else %}
+                <div class="no-results">
+                    <p>😕 Ничего не найдено по запросу "{{ search_query }}"</p>
+                    <p>Попробуйте изменить запрос или выбрать другой тип поиска</p>
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
+
+        {% elif search_query and search_results is not none and not error_message %}
+            <div class="no-results">
+                <p>😕 Ничего не найдено по запросу "{{ search_query }}"</p>
+                <p>Попробуйте изменить запрос или выбрать другой тип поиска</p>
+            </div>
+        {% endif %}
+        
+        <div class="cache-control">
+            <p>
+                <small>Кэш поиска автоматически очищается через 5 минут.</small>
+                <a href="{{ url_for('clear_cache') }}" class="clear-cache-link" 
+                   onclick="return confirm('Очистить кэш поиска?')">
+                    🗑️ Очистить кэш сейчас
+                </a>
+            </p>
+        </div>
+    </div>
+    
+    <footer>
+        <p>© {{ current_year }} ООО "Мониторинг Systems". Все права защищены.</p>
+        <p>
+            <a href="{{ url_for('index') }}">Главная</a> |
+            <a href="{{ url_for('search') }}">Поиск</a> |
+            <a href="{{ url_for('contacts') }}">Контакты</a>
+        </p>
+    </footer>
+</body>
+</html>

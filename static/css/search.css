@@ -1,0 +1,427 @@
+/* ===== ОСНОВНЫЕ СТИЛИ ДЛЯ СТРАНИЦЫ ПОИСКА ===== */
+
+/* ----- Хедер ----- */
+.search-header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 30px 20px;
+    margin-bottom: 30px;
+}
+
+.header-content {
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.back-link {
+    color: white;
+    text-decoration: none;
+    margin-right: 15px;
+    opacity: 0.9;
+    transition: opacity 0.3s;
+}
+
+.back-link:hover {
+    opacity: 1;
+    text-decoration: underline;
+}
+
+.search-header h1 {
+    margin: 20px 0 0;
+    font-size: 2em;
+}
+
+/* ----- Контейнер поиска ----- */
+.search-container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+/* ----- Форма поиска ----- */
+.search-form {
+    background: white;
+    padding: 30px;
+    border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    margin-bottom: 30px;
+}
+
+.search-input-group {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.search-input-group input {
+    flex: 1;
+    min-width: 250px;
+    padding: 12px 15px;
+    border: 2px solid #dee2e6;
+    border-radius: 5px;
+    font-size: 1em;
+    transition: border-color 0.3s;
+}
+
+.search-input-group input:focus {
+    outline: none;
+    border-color: #007bff;
+}
+
+.search-type-select {
+    padding: 12px 15px;
+    border: 2px solid #dee2e6;
+    border-radius: 5px;
+    font-size: 1em;
+    background: white;
+    cursor: pointer;
+    transition: border-color 0.3s;
+}
+
+.search-type-select:focus {
+    outline: none;
+    border-color: #007bff;
+}
+
+.search-button {
+    padding: 12px 30px;
+    background: #007bff;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    font-size: 1em;
+    cursor: pointer;
+    transition: background-color 0.3s;
+}
+
+.search-button:hover {
+    background: #0056b3;
+}
+
+.search-hint {
+    margin-top: 10px;
+    color: #6c757d;
+}
+
+/* ----- Информация о поиске ----- */
+.search-info {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin: 20px 0;
+    padding: 10px 15px;
+    background: #e8f4fd;
+    border-radius: 5px;
+}
+
+.cache-badge {
+    background: #28a745;
+    color: white;
+    padding: 5px 10px;
+    border-radius: 3px;
+    font-size: 0.9em;
+}
+
+/* ----- Сообщения об ошибках ----- */
+.error-message {
+    background-color: #f8d7da;
+    border: 1px solid #f5c6cb;
+    color: #721c24;
+    padding: 15px;
+    border-radius: 5px;
+    margin: 20px 0;
+}
+
+.error-message p {
+    margin: 0;
+    font-weight: 500;
+}
+
+/* ----- Контейнер результатов ----- */
+.results-container {
+    margin: 30px 0;
+}
+
+.results-container h2 {
+    color: #333;
+    margin-bottom: 20px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #007bff;
+}
+
+/* ----- Сетка устройств ----- */
+.devices-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    gap: 20px;
+}
+
+/* ----- Карточка устройства ----- */
+.device-card {
+    background: white;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    overflow: hidden;
+    transition: transform 0.3s, box-shadow 0.3s;
+}
+
+.device-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.15);
+}
+
+.device-header {
+    background: #f8f9fa;
+    padding: 15px;
+    border-bottom: 1px solid #dee2e6;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.device-header h3 {
+    margin: 0;
+    font-size: 1.1em;
+}
+
+.device-header h3 a {
+    color: #333;
+    text-decoration: none;
+    transition: color 0.3s;
+}
+
+.device-header h3 a:hover {
+    color: #007bff;
+}
+
+.match-badge {
+    font-size: 12px;
+    background: #17a2b8;
+    color: white;
+    padding: 3px 8px;
+    border-radius: 3px;
+}
+
+.device-details {
+    padding: 15px;
+}
+
+.device-details p {
+    margin: 8px 0;
+    color: #666;
+}
+
+/* ----- Бейджи статуса ----- */
+.status-badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-size: 0.9em;
+}
+
+.status-badge.active {
+    background: #28a745;
+    color: white;
+}
+
+.status-badge.inactive {
+    background: #dc3545;
+    color: white;
+}
+
+/* ----- Действия с устройством ----- */
+.device-actions {
+    padding: 15px;
+    background: #f8f9fa;
+    border-top: 1px solid #dee2e6;
+    display: flex;
+    gap: 10px;
+}
+
+.action-link {
+    color: #007bff;
+    text-decoration: none;
+    padding: 5px 10px;
+    border: 1px solid #007bff;
+    border-radius: 3px;
+    transition: all 0.3s;
+}
+
+.action-link:hover {
+    background: #007bff;
+    color: white;
+}
+
+/* ----- Таблица параметров ----- */
+.parameters-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: white;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.parameters-table th {
+    background: #007bff;
+    color: white;
+    padding: 12px;
+    text-align: left;
+    font-weight: 500;
+}
+
+.parameters-table td {
+    padding: 12px;
+    border-bottom: 1px solid #dee2e6;
+    color: #333;
+}
+
+.parameters-table tr:hover {
+    background: #f8f9fa;
+}
+
+.parameters-table tr:last-child td {
+    border-bottom: none;
+}
+
+.graph-badge {
+    font-size: 11px;
+    background: #28a745;
+    color: white;
+    padding: 2px 6px;
+    border-radius: 3px;
+    margin-left: 8px;
+    display: inline-block;
+}
+
+.match-type {
+    background: #e9ecef;
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-size: 0.9em;
+    color: #495057;
+    display: inline-block;
+}
+
+/* ----- Нет результатов ----- */
+.no-results {
+    text-align: center;
+    padding: 40px;
+    background: #f8f9fa;
+    border-radius: 8px;
+    color: #6c757d;
+    margin: 20px 0;
+}
+
+.no-results p:first-child {
+    font-size: 1.2em;
+    margin-bottom: 10px;
+    color: #495057;
+}
+
+/* ----- Управление кэшем ----- */
+.cache-control {
+    margin-top: 30px;
+    padding: 15px;
+    background: #f8f9fa;
+    border-radius: 5px;
+    text-align: center;
+}
+
+.cache-control p {
+    margin: 0;
+}
+
+.clear-cache-link {
+    color: #dc3545;
+    text-decoration: none;
+    margin-left: 10px;
+    transition: color 0.3s;
+}
+
+.clear-cache-link:hover {
+    color: #a71d2a;
+    text-decoration: underline;
+}
+
+/* ----- Футер ----- */
+.search-footer {
+    background: #343a40;
+    color: white;
+    padding: 40px 20px 20px;
+    margin-top: 60px;
+}
+
+.footer-content {
+    max-width: 1200px;
+    margin: 0 auto;
+    text-align: center;
+}
+
+.footer-content p {
+    margin: 0;
+    color: #adb5bd;
+}
+
+.footer-links {
+    margin-top: 10px;
+}
+
+.footer-links a {
+    color: #adb5bd;
+    text-decoration: none;
+    margin: 0 10px;
+    transition: color 0.3s;
+}
+
+.footer-links a:hover {
+    color: white;
+}
+
+/* ----- Адаптивность для мобильных устройств ----- */
+@media (max-width: 768px) {
+    .search-input-group {
+        flex-direction: column;
+    }
+
+    .search-type-select,
+    .search-button {
+        width: 100%;
+    }
+
+    .devices-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .parameters-table {
+        display: block;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+
+    .device-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .search-info {
+        flex-direction: column;
+        text-align: center;
+    }
+}
+
+@media (max-width: 480px) {
+    .search-header h1 {
+        font-size: 1.5em;
+    }
+
+    .device-actions {
+        flex-direction: column;
+    }
+
+    .action-link {
+        text-align: center;
+    }
+}

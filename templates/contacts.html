@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page_title }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/contacts.css') }}">
+</head>
+<body>
+    <div class="header">
+        <a href="{{ url_for('index') }}" class="back-link">← На главную</a>
+        <a href="{{ url_for('search') }}" class="back-link" style="margin-left: 10px;">🔍 Поиск</a>
+        <h1>📞 Контакты</h1>
+    </div>
+    
+    <div class="contacts-container">
+        <div class="company-info">
+            <h2>{{ contact_info.company }}</h2>
+            <p class="company-description">
+                Мы занимаемся мониторингом промышленного оборудования и предоставляем 
+                доступ к данным приборов Owen Cloud через удобный веб-интерфейс.
+            </p>
+        </div>
+        
+        <div class="contacts-grid">
+            <div class="contact-card">
+                <div class="contact-icon">📍</div>
+                <h3>Адрес</h3>
+                <p>{{ contact_info.address }}</p>
+            </div>
+            
+            <div class="contact-card">
+                <div class="contact-icon">📞</div>
+                <h3>Телефон</h3>
+                <p>{{ contact_info.phone }}</p>
+            </div>
+            
+            <div class="contact-card">
+                <div class="contact-icon">✉️</div>
+                <h3>Email</h3>
+                <p>
+                    <a href="mailto:{{ contact_info.email }}">{{ contact_info.email }}</a><br>
+                    <small>(общие вопросы)</small>
+                </p>
+                <p>
+                    <a href="mailto:{{ contact_info.support_email }}">{{ contact_info.support_email }}</a><br>
+                    <small>(техподдержка)</small>
+                </p>
+            </div>
+            
+            <div class="contact-card">
+                <div class="contact-icon">⏰</div>
+                <h3>Режим работы</h3>
+                <p>{{ contact_info.working_hours }}</p>
+            </div>
+        </div>
+        
+        <div class="social-section">
+            <h3>Мы в социальных сетях</h3>
+            <div class="social-links">
+                <a href="https://t.me/{{ contact_info.social.telegram|replace('@', '') }}" 
+                   class="social-link" target="_blank">
+                    <span class="social-icon">📱</span> Telegram
+                </a>
+                <a href="https://{{ contact_info.social.github }}" 
+                   class="social-link" target="_blank">
+                    <span class="social-icon">🐙</span> GitHub
+                </a>
+            </div>
+        </div>
+        
+        <div class="map-section">
+            <h3>Как нас найти</h3>
+            <div class="map-placeholder">
+                <!-- Здесь могла бы быть карта, но для демо показываем текст -->
+                <p>📍 {{ contact_info.address }}</p>
+                <p><small>Схема проезда будет добавлена позже</small></p>
+            </div>
+        </div>
+        
+        <div class="feedback-note">
+            <p>По всем вопросам обращайтесь по указанным контактам или через 
+               <a href="{{ url_for('search') }}">форму поиска</a>.</p>
+        </div>
+    </div>
+    
+    <footer>
+        <p>© {{ current_year }} {{ contact_info.company }}. Все права защищены.</p>
+        <p>
+            <a href="{{ url_for('index') }}">Главная</a> |
+            <a href="{{ url_for('search') }}">Поиск</a> |
+            <a href="{{ url_for('contacts') }}">Контакты</a>
+        </p>
+    </footer>
+</body>
+</html>

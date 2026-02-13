@@ -3,53 +3,207 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Owen Cloud - Список приборов</title>
+    <title>{{ page_title }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/index.css') }}">
 </head>
 <body>
     <div class="header">
-        <h1>📊 Мониторинг приборов Owen Cloud</h1>
-        <p>Список подключенных устройств</p>
+        <div class="header-top">
+            <h1>📊 Мониторинг приборов Owen Cloud</h1>
+            <div class="header-nav">
+                <a href="{{ url_for('search') }}" class="nav-link">
+                    <span class="nav-icon">🔍</span> Поиск
+                </a>
+                <a href="{{ url_for('contacts') }}" class="nav-link">
+                    <span class="nav-icon">📞</span> Контакты
+                </a>
+            </div>
+        </div>
+        <p class="header-description">Список всех подключенных устройств в системе</p>
+        
+        {% if devices %}
+            <div class="stats-bar">
+                <div class="stat-item">
+                    <span class="stat-value">{{ devices|length }}</span>
+                    <span class="stat-label">Всего устройств</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value">{{ devices|selectattr('status', 'equalto', 'online')|list|length }}</span>
+                    <span class="stat-label">Активных</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value">{{ devices|rejectattr('status', 'equalto', 'online')|list|length }}</span>
+                    <span class="stat-label">Неактивных</span>
+                </div>
+            </div>
+        {% endif %}
     </div>
     
-    {% if devices %}
-        <div class="devices-list">
-            {% for device in devices %}
-                <div class="device-card">
-                    <div class="device-name">
-                        <a href="{{ url_for('device_detail', device_id=device.id) }}" 
-                           class="device-link">
-                            {{ device.name }}
-                        </a>
-                        {% if device.status == 'online' %}
-                            <span class="status active">Активен</span>
-                        {% else %}
-                            <span class="status inactive">Неактивен</span>
-                        {% endif %}
+    <main class="main-content">
+        {% if devices %}
+            <div class="devices-grid">
+                {% for device in devices %}
+                    <div class="device-card" data-device-id="{{ device.id }}">
+                        <div class="device-card-header">
+                            <div class="device-title">
+                                <h2>
+                                    <a href="{{ url_for('device_detail', device_id=device.id) }}" 
+                                       class="device-link">
+                                        {{ device.name }}
+                                    </a>
+                                </h2>
+                                <span class="device-type">{{ device.type|default('Прибор', true) }}</span>
+                            </div>
+                            <div class="device-status">
+                                {% if device.status == 'online' %}
+                                    <span class="status-badge status-online" title="Устройство активно">
+                                        <span class="status-dot"></span>
+                                        Активен
+                                    </span>
+                                {% else %}
+                                    <span class="status-badge status-offline" title="Устройство неактивно">
+                                        <span class="status-dot"></span>
+                                        Неактивен
+                                    </span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        
+                        <div class="device-card-body">
+                            <div class="device-info-grid">
+                                <div class="info-item">
+                                    <span class="info-label">ID:</span>
+                                    <span class="info-value">{{ device.id }}</span>
+                                </div>
+                                {% if device.identifier %}
+                                    <div class="info-item">
+                                        <span class="info-label">Серийный номер:</span>
+                                        <span class="info-value">{{ device.identifier }}</span>
+                                    </div>
+                                {% endif %}
+                                {% if device.description %}
+                                    <div class="info-item description" title="{{ device.description }}">
+                                        <span class="info-label">Описание:</span>
+                                        <span class="info-value">{{ device.description|truncate(50) }}</span>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        
+                        <div class="device-card-footer">
+                            <div class="device-actions">
+                                <a href="{{ url_for('device_detail', device_id=device.id) }}" 
+                                   class="action-button primary" title="Просмотр детальной информации">
+                                    <span class="action-icon">📈</span>
+                                    <span>Детали</span>
+                                </a>
+                                <a href="{{ url_for('device_archive', device_id=device.id) }}" 
+                                   class="action-button secondary" title="Просмотр архивных данных">
+                                    <span class="action-icon">📅</span>
+                                    <span>Архив</span>
+                                </a>
+                            </div>
+                            
+                            {% if device.last_activity %}
+                                <div class="last-activity">
+                                    <span class="activity-icon">🕐</span>
+                                    <span class="activity-text">Активность: {{ device.last_activity }}</span>
+                                </div>
+                            {% endif %}
+                        </div>
                     </div>
-                    
-                    {% if device.description %}
-                        <p>{{ device.description }}</p>
-                    {% endif %}
-                    
-                    <div class="device-info">
-                        Серийный номер: {{ device.identifier }}<br>
-                        Модель: {{ device.type }}<br>
-                        {% if device.last_activity %}
-                            Последняя активность: {{ device.last_activity }}
-                        {% endif %}
-                    </div>
+                {% endfor %}
+            </div>
+            
+            <!-- Блок с дополнительной информацией -->
+            <div class="info-section">
+                <div class="info-card">
+                    <h3>📱 Быстрый поиск</h3>
+                    <p>Ищете конкретный прибор или параметр? Воспользуйтесь расширенным поиском.</p>
+                    <a href="{{ url_for('search') }}" class="info-link">Перейти к поиску →</a>
                 </div>
-            {% endfor %}
-        </div>
-    {% else %}
-        <div class="device-card">
-            <p>Приборы не найдены или произошла ошибка при загрузке данных.</p>
-        </div>
-    {% endif %}
+                
+                <div class="info-card">
+                    <h3>📞 Нужна помощь?</h3>
+                    <p>Свяжитесь с нами по любым вопросам работы системы.</p>
+                    <a href="{{ url_for('contacts') }}" class="info-link">Контакты →</a>
+                </div>
+                
+                <div class="info-card">
+                    <h3>📊 Статистика</h3>
+                    <p>Всего приборов: <strong>{{ devices|length }}</strong><br>
+                       Активных: <strong>{{ devices|selectattr('status', 'equalto', 'online')|list|length }}</strong></p>
+                </div>
+            </div>
+            
+        {% else %}
+            <div class="empty-state">
+                <div class="empty-state-icon">📡</div>
+                <h2>Приборы не найдены</h2>
+                <p>Не удалось загрузить список приборов или в системе нет устройств.</p>
+                <div class="empty-state-actions">
+                    <a href="{{ url_for('search') }}" class="action-button primary">Перейти к поиску</a>
+                    <a href="{{ url_for('contacts') }}" class="action-button secondary">Связаться с поддержкой</a>
+                </div>
+                <div class="empty-state-hint">
+                    <p>Возможные причины:</p>
+                    <ul>
+                        <li>Проблемы с аутентификацией в Owen Cloud</li>
+                        <li>Отсутствуют подключенные устройства</li>
+                        <li>Временные проблемы с сетью</li>
+                    </ul>
+                </div>
+            </div>
+        {% endif %}
+    </main>
     
-    <footer>
-        <p>Система мониторинга Owen Cloud &copy; 2024</p>
+    <!-- Модальное окно для быстрого просмотра -->
+    <div id="quickViewModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Быстрый просмотр</h2>
+                <button class="modal-close" onclick="closeModal()">×</button>
+            </div>
+            <div class="modal-body" id="quickViewContent">
+                <!-- Контент будет загружаться через AJAX -->
+                <div class="loading-spinner">Загрузка...</div>
+            </div>
+        </div>
+    </div>
+    
+    <footer class="footer">
+        <div class="footer-content">
+            <div class="footer-section">
+                <h4>О системе</h4>
+                <p>Мониторинг приборов Owen Cloud v1.1</p>
+                <p>© {{ current_year }} ООО "Мониторинг Systems"</p>
+            </div>
+            
+            <div class="footer-section">
+                <h4>Навигация</h4>
+                <ul class="footer-links">
+                    <li><a href="{{ url_for('index') }}">Главная</a></li>
+                    <li><a href="{{ url_for('search') }}">Поиск</a></li>
+                    <li><a href="{{ url_for('contacts') }}">Контакты</a></li>
+                </ul>
+            </div>
+            
+            <div class="footer-section">
+                <h4>Статус API</h4>
+                <div class="api-status">
+                    {% if api and api.token %}
+                        <span class="status-badge status-online">
+                            <span class="status-dot"></span> Подключено
+                        </span>
+                    {% else %}
+                        <span class="status-badge status-offline">
+                            <span class="status-dot"></span> Отключено
+                        </span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
     </footer>
 </body>
 </html>

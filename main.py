@@ -3,10 +3,46 @@ Flask приложение для отображения данных из Owen 
 """
 import datetime
 import os
-from flask import Flask, render_template, request, jsonify
+import time
+from functools import lru_cache
+from flask import Flask, render_template, request, jsonify, session, flash, redirect, url_for
 from owencloud_api import api
+import logging
+
+# Настройка логирования
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
+app.secret_key = os.getenv('SECRET_KEY', 'dev-secret-key-change-in-production')
+
+
+# Контактная информация для страницы контактов
+CONTACT_INFO = {
+    'company': 'ООО "Мониторинг Systems"',
+    'address': 'г. Москва, ул. Ленина, д. 1, офис 101',
+    'phone': '+7 (495) 123-45-67',
+    'email': 'info@monitoring-systems.ru',
+    'support_email': 'support@monitoring-systems.ru',
+    'working_hours': 'Пн-Пт: 9:00 - 18:00',
+    'social': {
+        'telegram': '@monitoring_bot',
+        'github': 'github.com/monitoring-systems'
+    }
+}
+
+# Кэш для результатов поиска (простое решение для демонстрации)
+SEARCH_CACHE = {}
+CACHE_TTL = 300  # 5 минут
+
+@app.before_request
+def before_request():
+    """Проверка API перед каждым запросом"""
+    if not api or not api.token:
+        logger.warning("API не инициализирован для запроса %s", request.path)
 
 
 @app.route('/')
@@ -14,9 +50,12 @@ def index():
     """
     Главная страница - список приборов
     """
+    page_title = "Главная - Мониторинг приборов Owen Cloud"
+
     if not api or not api.token:
         return render_template('error.html',
-                               error_message="Не удалось аутентифицироваться в Owen Cloud. Проверьте файл .env")
+                             error_message="Не удалось аутентифицироваться в Owen Cloud. Проверьте файл .env",
+                             page_title=page_title)
 
     try:
         # Получаем список устройств
@@ -33,11 +72,434 @@ def index():
             }
             device_list.append(device_info)
 
-        return render_template('index.html', devices=device_list)
+        return render_template('index.html',
+                             devices=device_list,
+                             page_title=page_title,
+                             current_year=datetime.datetime.now().year)
 
     except Exception as e:
+        logger.exception(f"Ошибка получения данных: {str(e)}")
         return render_template('error.html',
-                               error_message=f"Ошибка получения данных: {str(e)}")
+                             error_message=f"Ошибка получения данных: {str(e)}",
+                             page_title=page_title)
+
+
+@app.route('/contacts')
+def contacts():
+    """
+    Страница с контактами
+    """
+    page_title = "Контакты - Мониторинг приборов Owen Cloud"
+
+    return render_template('contacts.html',
+                         contact_info=CONTACT_INFO,
+                         page_title=page_title,
+                         current_year=datetime.datetime.now().year)
+
+
+@app.route('/search', methods=['GET', 'POST'])
+def search():
+    """
+    Страница с формой поиска приборов и параметров
+    """
+    page_title = "Поиск - Мониторинг приборов Owen Cloud"
+    search_results = None
+    search_query = ""
+    search_type = "devices"
+    from_cache = False
+    execution_time = 0
+    error_message = None
+
+    if request.method == 'POST':
+        search_query = request.form.get('query', '').strip()
+        search_type = request.form.get('search_type', 'devices')
+
+        if search_query:
+            cache_key = f"{search_type}:{search_query}"
+            start_time = time.time()
+
+            if cache_key in SEARCH_CACHE:
+                cache_time, cached_results = SEARCH_CACHE[cache_key]
+                if time.time() - cache_time < CACHE_TTL:
+                    search_results = cached_results
+                    from_cache = True
+                    logger.info(f"Результаты поиска получены из кэша для запроса '{search_query}'")
+
+            if not from_cache:
+                try:
+                    if search_type == 'devices':
+                        search_results = search_devices(search_query)
+                    else:
+                        search_results = search_parameters(search_query)
+
+                    if search_results and search_results.get('total', 0) > 0:
+                        SEARCH_CACHE[cache_key] = (time.time(), search_results)
+                        logger.info(f"Результаты поиска сохранены в кэш для запроса '{search_query}'")
+                    else:
+                        logger.info(f"Нет результатов для запроса '{search_query}'")
+
+                except Exception as e:
+                    error_message = f"Ошибка при выполнении поиска: {str(e)}"
+                    logger.exception(f"Ошибка поиска: {e}")
+                    search_results = {'total': 0, 'devices': [], 'parameters': [], 'error': str(e)}
+
+            execution_time = round((time.time() - start_time) * 1000, 2)
+
+    # Важно: передаем правильные переменные в шаблон
+    return render_template('search.html',
+                           page_title=page_title,
+                           search_results=search_results,
+                           search_query=search_query,
+                           search_type=search_type,
+                           from_cache=from_cache,
+                           execution_time=execution_time,
+                           error_message=error_message,
+                           current_year=datetime.datetime.now().year)
+
+
+def search_devices(query):
+    """
+    Поиск устройств по названию или идентификатору
+    """
+    if not api or not api.token:
+        logger.error("API не инициализирован или отсутствует токен")
+        return {'total': 0, 'items': [], 'error': 'API не доступен'}
+
+    try:
+        logger.info(f"Поиск устройств по запросу: '{query}'")
+        all_devices = api.get_devices()
+
+        if not all_devices:
+            logger.warning("Не удалось получить список устройств от API")
+            return {'total': 0, 'items': []}
+
+        if not isinstance(all_devices, list):
+            logger.error(f"API вернуло не список: {type(all_devices)}")
+            return {'total': 0, 'items': []}
+
+        query_lower = query.lower()
+        results = []
+
+        for device in all_devices:
+            if not isinstance(device, dict):
+                continue
+
+            name = device.get('name', '').lower() if device.get('name') else ''
+            identifier = device.get('identifier', '').lower() if device.get('identifier') else ''
+            device_type = device.get('type', '').lower() if device.get('type') else ''
+
+            if (query_lower in name or
+                    query_lower in identifier or
+                    query_lower in device_type):
+
+                match_type = 'название'
+                if query_lower in name:
+                    match_type = 'название'
+                elif query_lower in identifier:
+                    match_type = 'серийный номер'
+                elif query_lower in device_type:
+                    match_type = 'тип'
+
+                results.append({
+                    'id': device.get('id'),
+                    'name': device.get('name', 'Без имени'),
+                    'identifier': device.get('identifier', ''),
+                    'type': device.get('type', ''),
+                    'status': device.get('status', 'offline'),
+                    'match_type': match_type
+                })
+
+        logger.info(f"Найдено {len(results)} устройств по запросу '{query}'")
+        return {
+            'total': len(results),
+            'items': results
+        }
+
+    except Exception as e:
+        logger.exception(f"Ошибка при поиске устройств: {e}")
+        return {'total': 0, 'items': [], 'error': str(e)}
+
+
+def search_parameters(query):
+    """
+    Поиск параметров по названию или описанию
+    """
+    if not api or not api.token:
+        logger.error("API не инициализирован или отсутствует токен")
+        return {'total': 0, 'items': [], 'error': 'API не доступен'}
+
+    try:
+        logger.info(f"Поиск параметров по запросу: '{query}'")
+        all_devices = api.get_devices()
+
+        if not all_devices or not isinstance(all_devices, list):
+            logger.warning("Не удалось получить список устройств от API")
+            return {'total': 0, 'items': []}
+
+        query_lower = query.lower()
+        results = []
+
+        for device in all_devices:
+            if not isinstance(device, dict):
+                continue
+
+            device_id = device.get('id')
+            device_name = device.get('name', 'Без имени')
+
+            if not device_id:
+                continue
+
+            # Получаем информацию об устройстве с параметрами
+            try:
+                device_info = api.get_device_info(device_id)
+            except Exception as e:
+                logger.error(f"Ошибка получения информации об устройстве {device_id}: {e}")
+                continue
+
+            if not device_info or 'parameters' not in device_info:
+                continue
+
+            parameters = device_info.get('parameters', [])
+            if not isinstance(parameters, list):
+                continue
+
+            for param in parameters:
+                if not isinstance(param, dict):
+                    continue
+
+                param_name = param.get('name', '').lower() if param.get('name') else ''
+                param_desc = param.get('description', '').lower() if param.get('description') else ''
+                param_code = param.get('code', '').lower() if param.get('code') else ''
+
+                if (query_lower in param_name or
+                        query_lower in param_desc or
+                        query_lower in param_code):
+
+                    match_type = 'название'
+                    if query_lower in param_name:
+                        match_type = 'название'
+                    elif query_lower in param_desc:
+                        match_type = 'описание'
+                    elif query_lower in param_code:
+                        match_type = 'код'
+
+                    results.append({
+                        'id': param.get('id'),
+                        'name': param.get('name', 'Без имени'),
+                        'description': param.get('description', ''),
+                        'device_id': device_id,
+                        'device_name': device_name,
+                        'unit': param.get('unit', ''),
+                        'in_graphs': param.get('in_graphs', 0),
+                        'match_type': match_type
+                    })
+
+        logger.info(f"Найдено {len(results)} параметров по запросу '{query}'")
+        return {
+            'total': len(results),
+            'items': results
+        }
+
+    except Exception as e:
+        logger.exception(f"Ошибка при поиске параметров: {e}")
+        return {'total': 0, 'items': [], 'error': str(e)}
+
+
+@app.route('/results')
+def results():
+    """
+    Страница с результатами (альтернативный вариант отображения результатов поиска)
+    """
+    page_title = "Результаты поиска - Мониторинг приборов Owen Cloud"
+
+    # Получаем параметры из URL
+    device_id = request.args.get('device_id', type=int)
+    param_id = request.args.get('param_id', type=int)
+
+    result_data = None
+    result_type = None
+
+    if device_id:
+        # Показываем детали устройства
+        result_type = 'device'
+        try:
+            device_info = api.get_device_info(device_id)
+            if device_info:
+                result_data = {
+                    'id': device_info.get('id'),
+                    'name': device_info.get('name'),
+                    'identifier': device_info.get('identifier'),
+                    'model': device_info.get('model'),
+                    'parameters_count': len(device_info.get('parameters', []))
+                }
+        except Exception as e:
+            logger.error(f"Ошибка получения устройства {device_id}: {e}")
+
+    return render_template('results.html',
+                         page_title=page_title,
+                         result_type=result_type,
+                         result_data=result_data,
+                         current_year=datetime.datetime.now().year)
+
+
+def search_devices(query):
+    """
+    Поиск устройств по названию или идентификатору
+    """
+    if not api or not api.token:
+        logger.error("API не инициализирован или отсутствует токен")
+        return {'total': 0, 'devices': [], 'error': 'API не доступен'}  # Изменено items -> devices
+
+    try:
+        logger.info(f"Поиск устройств по запросу: '{query}'")
+        all_devices = api.get_devices()
+
+        if not all_devices:
+            logger.warning("Не удалось получить список устройств от API")
+            return {'total': 0, 'devices': []}  # Изменено items -> devices
+
+        if not isinstance(all_devices, list):
+            logger.error(f"API вернуло не список: {type(all_devices)}")
+            return {'total': 0, 'devices': []}  # Изменено items -> devices
+
+        query_lower = query.lower()
+        results = []
+
+        for device in all_devices:
+            if not isinstance(device, dict):
+                continue
+
+            name = device.get('name', '').lower() if device.get('name') else ''
+            identifier = device.get('identifier', '').lower() if device.get('identifier') else ''
+            device_type = device.get('type', '').lower() if device.get('type') else ''
+
+            if (query_lower in name or
+                    query_lower in identifier or
+                    query_lower in device_type):
+
+                match_type = 'название'
+                if query_lower in name:
+                    match_type = 'название'
+                elif query_lower in identifier:
+                    match_type = 'серийный номер'
+                elif query_lower in device_type:
+                    match_type = 'тип'
+
+                results.append({
+                    'id': device.get('id'),
+                    'name': device.get('name', 'Без имени'),
+                    'identifier': device.get('identifier', ''),
+                    'type': device.get('type', ''),
+                    'status': device.get('status', 'offline'),
+                    'match_type': match_type
+                })
+
+        logger.info(f"Найдено {len(results)} устройств по запросу '{query}'")
+        return {
+            'total': len(results),
+            'devices': results  # Изменено items -> devices
+        }
+
+    except Exception as e:
+        logger.exception(f"Ошибка при поиске устройств: {e}")
+        return {'total': 0, 'devices': [], 'error': str(e)}  # Изменено items -> devices
+
+
+def search_parameters(query):
+    """
+    Поиск параметров по названию или описанию
+    """
+    if not api or not api.token:
+        logger.error("API не инициализирован или отсутствует токен")
+        return {'total': 0, 'parameters': [], 'error': 'API не доступен'}  # Изменено items -> parameters
+
+    try:
+        logger.info(f"Поиск параметров по запросу: '{query}'")
+        all_devices = api.get_devices()
+
+        if not all_devices or not isinstance(all_devices, list):
+            logger.warning("Не удалось получить список устройств от API")
+            return {'total': 0, 'parameters': []}  # Изменено items -> parameters
+
+        query_lower = query.lower()
+        results = []
+
+        for device in all_devices:
+            if not isinstance(device, dict):
+                continue
+
+            device_id = device.get('id')
+            device_name = device.get('name', 'Без имени')
+
+            if not device_id:
+                continue
+
+            # Получаем информацию об устройстве с параметрами
+            try:
+                device_info = api.get_device_info(device_id)
+            except Exception as e:
+                logger.error(f"Ошибка получения информации об устройстве {device_id}: {e}")
+                continue
+
+            if not device_info or 'parameters' not in device_info:
+                continue
+
+            parameters = device_info.get('parameters', [])
+            if not isinstance(parameters, list):
+                continue
+
+            for param in parameters:
+                if not isinstance(param, dict):
+                    continue
+
+                param_name = param.get('name', '').lower() if param.get('name') else ''
+                param_desc = param.get('description', '').lower() if param.get('description') else ''
+                param_code = param.get('code', '').lower() if param.get('code') else ''
+
+                if (query_lower in param_name or
+                        query_lower in param_desc or
+                        query_lower in param_code):
+
+                    match_type = 'название'
+                    if query_lower in param_name:
+                        match_type = 'название'
+                    elif query_lower in param_desc:
+                        match_type = 'описание'
+                    elif query_lower in param_code:
+                        match_type = 'код'
+
+                    results.append({
+                        'id': param.get('id'),
+                        'name': param.get('name', 'Без имени'),
+                        'description': param.get('description', ''),
+                        'device_id': device_id,
+                        'device_name': device_name,
+                        'unit': param.get('unit', ''),
+                        'in_graphs': param.get('in_graphs', 0),
+                        'match_type': match_type
+                    })
+
+        logger.info(f"Найдено {len(results)} параметров по запросу '{query}'")
+        return {
+            'total': len(results),
+            'parameters': results  # Изменено items -> parameters
+        }
+
+    except Exception as e:
+        logger.exception(f"Ошибка при поиске параметров: {e}")
+        return {'total': 0, 'parameters': [], 'error': str(e)}  # Изменено items -> parameters
+
+
+@app.route('/clear-cache')
+def clear_cache():
+    """
+    Очистка кэша поиска (доступно только администраторам)
+    В реальном проекте здесь должна быть проверка прав
+    """
+    global SEARCH_CACHE
+    SEARCH_CACHE.clear()
+    flash('Кэш поиска успешно очищен', 'success')
+    return redirect(url_for('search'))
 
 
 @app.route('/device/<int:device_id>')
@@ -277,7 +739,7 @@ def device_archive(device_id):
         # Получаем параметры из GET запроса (если есть)
         start = request.args.get('start')
         end = request.args.get('end')
-        step = request.args.get('step', 1, type=int)
+        step = request.args.get('step', 60, type=int)
 
         archive_data = None
         error_message = None
@@ -403,6 +865,28 @@ def prepare_archive_table_data(raw_data, param_names):
         'param_names': all_param_names,
         'total_records': len(sorted_time_groups)
     }
+
+
+@app.route('/debug/api-status')
+def debug_api_status():
+    """Временный маршрут для отладки состояния API"""
+    status = {
+        'api_initialized': api is not None,
+        'has_token': api.token is not None if api else False,
+        'login_configured': api.login is not None if api else False,
+    }
+
+    if api and api.token:
+        try:
+            devices = api.get_devices()
+            status['devices_fetched'] = devices is not None
+            status['devices_count'] = len(devices) if devices else 0
+            status['devices_type'] = str(type(devices)) if devices else None
+        except Exception as e:
+            status['error'] = str(e)
+
+    return jsonify(status)
+
 
 
 if __name__ == '__main__':
