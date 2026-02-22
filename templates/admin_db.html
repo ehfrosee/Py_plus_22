@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Администрирование БД - Owen Cloud</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_db.css') }}">
+</head>
+<body>
+    <div class="header">
+        <a href="{{ url_for('index') }}" class="back-link">← На главную</a>
+        <a href="{{ url_for('search') }}" class="back-link" style="margin-left: 10px;">🔍 Поиск</a>
+        <h1>🗄️ Администрирование базы данных</h1>
+    </div>
+    
+    <div class="admin-container">
+        <!-- Информация о текущей БД -->
+        <div class="db-info-card">
+            <h2>Информация о базе данных</h2>
+            <div class="info-grid">
+                <div class="info-row">
+                    <span class="info-label">Имя БД:</span>
+                    <span class="info-value">{{ db_info.db_name }}</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Путь:</span>
+                    <span class="info-value">{{ db_info.db_path }}</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Существует:</span>
+                    <span class="info-value">
+                        {% if db_info.exists %}
+                            <span class="status-badge success">Да</span>
+                        {% else %}
+                            <span class="status-badge error">Нет</span>
+                        {% endif %}
+                    </span>
+                </div>
+                {% if db_info.exists %}
+                <div class="info-row">
+                    <span class="info-label">Размер:</span>
+                    <span class="info-value">{{ db_info.size_mb }} MB</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Последнее изменение:</span>
+                    <span class="info-value">{{ db_info.modified }}</span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- Статистика по таблицам -->
+        {% if db_info.exists and db_info.stats %}
+        <div class="stats-card">
+            <h2>Статистика таблиц</h2>
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <span class="stat-value">{{ db_info.stats.devices }}</span>
+                    <span class="stat-label">Устройств</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value">{{ db_info.stats.parameters }}</span>
+                    <span class="stat-label">Параметров</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value">{{ db_info.stats.graph_parameters }}</span>
+                    <span class="stat-label">Для графиков</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value">{{ db_info.stats.archive_records }}</span>
+                    <span class="stat-label">Архивных записей</span>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        
+        <!-- Флеш-сообщения -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+        
+        <!-- Панель управления -->
+        <div class="control-panel">
+            <h2>Управление базой данных</h2>
+            
+            <div class="button-grid">
+                <!-- Создание БД -->
+                <form method="POST" action="{{ url_for('admin_db_create') }}" class="action-form">
+                    <button type="submit" class="action-button create" 
+                            onclick="return confirm('Создать новую базу данных?')">
+                        <span class="button-icon">➕</span>
+                        <span class="button-text">Создать БД</span>
+                        <small class="button-desc">Создание пустой БД с таблицами</small>
+                    </button>
+                </form>
+                
+                <!-- Удаление БД -->
+                <form method="POST" action="{{ url_for('admin_db_delete') }}" class="action-form">
+                    <button type="submit" class="action-button delete" 
+                            onclick="return confirm('⚠️ ВНИМАНИЕ! Все данные будут безвозвратно удалены. Продолжить?')">
+                        <span class="button-icon">🗑️</span>
+                        <span class="button-text">Удалить БД</span>
+                        <small class="button-desc">Полное удаление файла БД</small>
+                    </button>
+                </form>
+                
+                <!-- Обновление списка приборов -->
+                <form method="POST" action="{{ url_for('admin_db_update_devices') }}" class="action-form">
+                    <button type="submit" class="action-button update" 
+                            onclick="return confirm('Обновить список приборов из API?')">
+                        <span class="button-icon">🔄</span>
+                        <span class="button-text">Обновить список приборов</span>
+                        <small class="button-desc">Добавление новых приборов в БД</small>
+                    </button>
+                </form>
+                
+                <!-- Обновление всех данных -->
+                <form method="POST" action="{{ url_for('admin_db_update_all') }}" class="action-form">
+                    <div class="form-group">
+                        <label for="days_back">За сколько дней:</label>
+                        <input type="number" id="days_back" name="days_back" value="1" min="1" max="30">
+                    </div>
+                    <div class="form-group">
+                        <label for="step">Шаг (секунды):</label>
+                        <input type="number" id="step" name="step" value="60" min="1" max="3600">
+                    </div>
+                    <button type="submit" class="action-button update-all" 
+                            onclick="return confirm('Обновить все данные из API? Это может занять время.')">
+                        <span class="button-icon">📊</span>
+                        <span class="button-text">Обновить все данные</span>
+                        <small class="button-desc">Загрузка архивов для всех устройств</small>
+                    </button>
+                </form>
+            </div>
+            
+            <!-- Дополнительные действия -->
+            <div class="advanced-actions">
+                <h3>Дополнительные действия</h3>
+                <div class="button-group">
+                    <a href="{{ url_for('admin_db_export') }}" class="action-link">
+                        📥 Экспорт данных в JSON
+                    </a>
+                    <a href="{{ url_for('admin_db_stats') }}" class="action-link">
+                        📊 Детальная статистика
+                    </a>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Список устройств в БД -->
+        {% if db_info.exists and devices_in_db %}
+        <div class="devices-list">
+            <h2>Устройства в базе данных</h2>
+            <table class="devices-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Название</th>
+                        <th>Параметров</th>
+                        <th>Для графиков</th>
+                        <th>Последние данные</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for device in devices_in_db %}
+                    <tr>
+                        <td>{{ device.id }}</td>
+                        <td>
+                            <a href="{{ url_for('device_detail', device_id=device.id) }}">
+                                {{ device.name }}
+                            </a>
+                        </td>
+                        <td>{{ device.parameters_count }}</td>
+                        <td>{{ device.graph_parameters_count }}</td>
+                        <td>
+                            {% if device.last_data_time %}
+                                {{ device.last_data_time|datetime }}
+                            {% else %}
+                                <span class="no-data">Нет данных</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <form method="POST" action="{{ url_for('admin_db_delete_device', device_id=device.id) }}" 
+                                  style="display: inline;">
+                                <button type="submit" class="small-button delete" 
+                                        onclick="return confirm('Удалить устройство и все его данные?')">
+                                    🗑️
+                                </button>
+                            </form>
+                            <a href="{{ url_for('device_archive', device_id=device.id) }}" 
+                               class="small-button view">📊</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    
+    <footer>
+        <p>© {{ current_year }} ООО "Мониторинг Systems". Все права защищены.</p>
+        <p>
+            <a href="{{ url_for('index') }}">Главная</a> |
+            <a href="{{ url_for('search') }}">Поиск</a> |
+            <a href="{{ url_for('contacts') }}">Контакты</a> |
+            <a href="{{ url_for('admin_db') }}">Администрирование БД</a>
+        </p>
+    </footer>
+</body>
+</html>

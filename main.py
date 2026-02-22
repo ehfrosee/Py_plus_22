@@ -1,12 +1,14 @@
 """
 Flask приложение для отображения данных из Owen Cloud
 """
-import datetime
+import datetime as dt
+from datetime import datetime
 import os
 import time
 from functools import lru_cache
 from flask import Flask, render_template, request, jsonify, session, flash, redirect, url_for
 from owencloud_api import api
+from owencloud_db import OwenCloudDatabase, create_database
 import logging
 
 # Настройка логирования
@@ -18,7 +20,6 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 app.secret_key = os.getenv('SECRET_KEY', 'dev-secret-key-change-in-production')
-
 
 # Контактная информация для страницы контактов
 CONTACT_INFO = {
@@ -38,11 +39,46 @@ CONTACT_INFO = {
 SEARCH_CACHE = {}
 CACHE_TTL = 300  # 5 минут
 
+
+# Глобальная переменная для пути к БД
+def get_db_path():
+    """Получение пути к БД на основе логина"""
+    if api and api.login:
+        # Очищаем логин от недопустимых символов
+        clean_login = ''.join(c for c in api.login if c.isalnum() or c in '._-')
+        return f'owencloud_{clean_login}.db'
+    return 'owencloud_data.db'
+
+
+# Инициализация БД
+db = None
+
+
 @app.before_request
 def before_request():
-    """Проверка API перед каждым запросом"""
+    """Проверка API и инициализация БД перед каждым запросом"""
+    global db
     if not api or not api.token:
         logger.warning("API не инициализирован для запроса %s", request.path)
+
+    # Инициализируем БД если нужно
+    if db is None and api and api.token:
+        try:
+            db_path = get_db_path()
+            db = OwenCloudDatabase(db_path)
+            db.connect()
+            logger.info(f"Подключение к БД {db_path} установлено")
+        except Exception as e:
+            logger.error(f"Ошибка подключения к БД: {e}")
+
+
+@app.teardown_appcontext
+def teardown_db(exception):
+    """Закрытие соединения с БД после запроса"""
+    global db
+    if db:
+        db.disconnect()
+        db = None
 
 
 @app.route('/')
@@ -54,8 +90,8 @@ def index():
 
     if not api or not api.token:
         return render_template('error.html',
-                             error_message="Не удалось аутентифицироваться в Owen Cloud. Проверьте файл .env",
-                             page_title=page_title)
+                               error_message="Не удалось аутентифицироваться в Owen Cloud. Проверьте файл .env",
+                               page_title=page_title)
 
     try:
         # Получаем список устройств
@@ -73,15 +109,15 @@ def index():
             device_list.append(device_info)
 
         return render_template('index.html',
-                             devices=device_list,
-                             page_title=page_title,
-                             current_year=datetime.datetime.now().year)
+                               devices=device_list,
+                               page_title=page_title,
+                               current_year=dt.datetime.now().year)
 
     except Exception as e:
         logger.exception(f"Ошибка получения данных: {str(e)}")
         return render_template('error.html',
-                             error_message=f"Ошибка получения данных: {str(e)}",
-                             page_title=page_title)
+                               error_message=f"Ошибка получения данных: {str(e)}",
+                               page_title=page_title)
 
 
 @app.route('/contacts')
@@ -92,9 +128,9 @@ def contacts():
     page_title = "Контакты - Мониторинг приборов Owen Cloud"
 
     return render_template('contacts.html',
-                         contact_info=CONTACT_INFO,
-                         page_title=page_title,
-                         current_year=datetime.datetime.now().year)
+                           contact_info=CONTACT_INFO,
+                           page_title=page_title,
+                           current_year=datetime.datetime.now().year)
 
 
 @app.route('/search', methods=['GET', 'POST'])
@@ -154,7 +190,7 @@ def search():
                            from_cache=from_cache,
                            execution_time=execution_time,
                            error_message=error_message,
-                           current_year=datetime.datetime.now().year)
+                           current_year=dt.datetime.now().year)
 
 
 def search_devices(query):
@@ -336,10 +372,10 @@ def results():
             logger.error(f"Ошибка получения устройства {device_id}: {e}")
 
     return render_template('results.html',
-                         page_title=page_title,
-                         result_type=result_type,
-                         result_data=result_data,
-                         current_year=datetime.datetime.now().year)
+                           page_title=page_title,
+                           result_type=result_type,
+                           result_data=result_data,
+                           current_year=datetime.datetime.now().year)
 
 
 def search_devices(query):
@@ -736,31 +772,58 @@ def device_archive(device_id):
             return render_template('error.html',
                                    error_message=f"Устройство {device_id} не найдено")
 
-        # Получаем параметры из GET запроса (если есть)
+        # Получаем параметры из GET запроса
         start = request.args.get('start')
         end = request.args.get('end')
         step = request.args.get('step', 60, type=int)
+        save_to_db = request.args.get('save_to_db') == '1'
 
         archive_data = None
         error_message = None
+        save_result = None
 
-        # ВСЕГДА устанавливаем даты по умолчанию
-        from datetime import datetime, timedelta
-        now = datetime.now()
+        # ИСПРАВЛЕНО: используем dt.datetime
+        from datetime import timedelta
+        now = dt.datetime.now()
         end_dt = now
         start_dt = end_dt - timedelta(days=1)
 
-        # Форматируем для input type="datetime-local"
         default_start = start_dt.strftime('%Y-%m-%dT%H:%M')
         default_end = end_dt.strftime('%Y-%m-%dT%H:%M')
 
-        # Используем переданные значения или значения по умолчанию
         start = start if start else default_start
         end = end if end else default_end
 
-        # Получаем данные (всегда при наличии дат)
+        # Если нужно сохранить в БД
+        if save_to_db and db and db.connection:
+            try:
+                # Преобразуем даты для API
+                start_api = start.replace('T', ' ') + ':00' if 'T' in start else start
+                end_api = end.replace('T', ' ') + ':00' if 'T' in end else end
+
+                flash(f'Сохранение данных в БД за период {start_api} - {end_api}...', 'info')
+
+                # Сохраняем данные
+                stats = db.add_device_archive_data(
+                    device_id, api, start_api, end_api, step
+                )
+
+                save_result = {
+                    'success': True,
+                    'records': stats.get('total_records', 0),
+                    'parameters': stats.get('parameters_with_data', 0)
+                }
+
+                flash(f'Сохранено {save_result["records"]} записей для {save_result["parameters"]} параметров',
+                      'success')
+
+            except Exception as e:
+                error_message = f"Ошибка сохранения в БД: {str(e)}"
+                flash(error_message, 'error')
+                logger.error(f"Ошибка сохранения в БД: {e}")
+
+        # Загружаем данные для отображения
         if start and end:
-            # Фильтруем параметры с in_graphs=1
             parameters = device_info.get('parameters', [])
             graph_parameters = [p for p in parameters if p.get('in_graphs') == 1]
 
@@ -768,25 +831,17 @@ def device_archive(device_id):
                 param_ids = [p['id'] for p in graph_parameters]
                 param_names = {p['id']: p['name'] for p in graph_parameters}
 
-                print(f"Запрос архивных данных для {len(param_ids)} параметров...")
-                print(f"ID параметров: {param_ids}")
+                start_api = start.replace('T', ' ') + ':00' if 'T' in start else start
+                end_api = end.replace('T', ' ') + ':00' if 'T' in end else end
 
-                # Получаем данные ВСЕХ параметров
-                raw_data = api.get_parameters_data_batch(param_ids, start, end, step, batch_size=5)
+                raw_data = api.get_parameters_data_batch(param_ids, start_api, end_api, step, batch_size=5)
 
                 if raw_data and 'data' in raw_data and raw_data['data']:
-                    # Обрабатываем данные для таблицы
                     archive_data = prepare_archive_table_data(raw_data, param_names)
-                    if archive_data:
-                        print(f"Получено {archive_data['total_records']} записей")
-                    else:
-                        error_message = "Нет данных для отображения"
                 else:
                     error_message = "Нет данных за указанный период"
-                    print("Нет данных в ответе API")
             else:
                 error_message = "Нет параметров для отображения на графиках"
-                print(f"У устройства {device_id} нет параметров с in_graphs=1")
 
         return render_template('detail_table.html',
                                device=device_info,
@@ -794,12 +849,12 @@ def device_archive(device_id):
                                end=end,
                                step=step,
                                archive_data=archive_data,
-                               error_message=error_message)
+                               error_message=error_message,
+                               save_result=save_result,
+                               current_year=dt.datetime.now().year)  # Добавляем current_year
 
     except Exception as e:
-        print(f"Ошибка получения архивных данных: {str(e)}")
-        import traceback
-        traceback.print_exc()
+        logger.exception(f"Ошибка получения архивных данных: {e}")
         return render_template('error.html',
                                error_message=f"Ошибка получения архивных данных: {str(e)}")
 
@@ -887,6 +942,389 @@ def debug_api_status():
 
     return jsonify(status)
 
+
+# ============= МАРШРУТЫ ДЛЯ АДМИНИСТРИРОВАНИЯ БД =============
+
+@app.route('/admin/db')
+def admin_db():
+    """
+    Страница администрирования базы данных
+    """
+    page_title = "Администрирование БД - Мониторинг приборов Owen Cloud"
+
+    db_info = {
+        'db_name': os.path.basename(get_db_path()) if api else 'Не определена',
+        'db_path': get_db_path() if api else 'Не определена',
+        'exists': False,
+        'size_mb': 0,
+        'modified': '—',
+        'stats': None
+    }
+
+    devices_in_db = []
+
+    if db and db.connection:
+        # Проверяем существование файла БД
+        if os.path.exists(db.db_path):
+            db_info['exists'] = True
+            db_info['size_mb'] = round(os.path.getsize(db.db_path) / (1024 * 1024), 2)
+            # ИСПРАВЛЕНО: используем datetime.datetime если импортировали как dt
+            db_info['modified'] = dt.datetime.fromtimestamp(
+                os.path.getmtime(db.db_path)
+            ).strftime('%d.%m.%Y %H:%M:%S')
+
+            # Получаем статистику
+            try:
+                # Количество устройств
+                db.cursor.execute("SELECT COUNT(*) FROM devices")
+                devices_count = db.cursor.fetchone()[0]
+
+                # Количество параметров
+                db.cursor.execute("SELECT COUNT(*) FROM parameters")
+                params_count = db.cursor.fetchone()[0]
+
+                # Количество параметров для графиков
+                db.cursor.execute("SELECT COUNT(*) FROM parameters WHERE in_graphs = 1")
+                graph_params_count = db.cursor.fetchone()[0]
+
+                # Количество архивных записей
+                db.cursor.execute("SELECT COUNT(*) FROM parameter_data")
+                archive_count = db.cursor.fetchone()[0]
+
+                db_info['stats'] = {
+                    'devices': devices_count,
+                    'parameters': params_count,
+                    'graph_parameters': graph_params_count,
+                    'archive_records': archive_count
+                }
+
+                # Получаем список устройств
+                devices_in_db = db.get_devices_with_parameters()
+
+            except Exception as e:
+                logger.error(f"Ошибка получения статистики БД: {e}")
+
+    return render_template('admin_db.html',
+                           page_title=page_title,
+                           db_info=db_info,
+                           devices_in_db=devices_in_db,
+                           current_year=dt.datetime.now().year)
+
+
+@app.route('/admin/db/create', methods=['POST'])
+def admin_db_create():
+    """
+    Создание новой базы данных
+    """
+    global db
+
+    try:
+        db_path = get_db_path()
+
+        # Если БД существует, закрываем соединение
+        if db:
+            db.disconnect()
+            db = None
+
+        # Создаем новую БД
+        db = create_database(db_path)
+
+        flash(f'База данных {os.path.basename(db_path)} успешно создана', 'success')
+        logger.info(f"База данных {db_path} создана")
+
+    except Exception as e:
+        flash(f'Ошибка создания БД: {str(e)}', 'error')
+        logger.error(f"Ошибка создания БД: {e}")
+
+    return redirect(url_for('admin_db'))
+
+
+@app.route('/admin/db/delete', methods=['POST'])
+def admin_db_delete():
+    """
+    Удаление файла базы данных
+    """
+    global db
+
+    try:
+        db_path = get_db_path()
+
+        # Закрываем соединение
+        if db:
+            db.disconnect()
+            db = None
+
+        # Удаляем файл
+        if os.path.exists(db_path):
+            os.remove(db_path)
+            flash(f'База данных {os.path.basename(db_path)} удалена', 'success')
+            logger.info(f"База данных {db_path} удалена")
+        else:
+            flash('База данных не существует', 'info')
+
+    except Exception as e:
+        flash(f'Ошибка удаления БД: {str(e)}', 'error')
+        logger.error(f"Ошибка удаления БД: {e}")
+
+    return redirect(url_for('admin_db'))
+
+
+@app.route('/admin/db/update-devices', methods=['POST'])
+def admin_db_update_devices():
+    """
+    Обновление списка устройств в БД
+    """
+    if not db or not db.connection:
+        flash('База данных не инициализирована', 'error')
+        return redirect(url_for('admin_db'))
+
+    if not api or not api.token:
+        flash('API не доступен', 'error')
+        return redirect(url_for('admin_db'))
+
+    try:
+        devices = api.get_devices()
+        if not devices:
+            flash('Не удалось получить список устройств', 'error')
+            return redirect(url_for('admin_db'))
+
+        added = 0
+        updated = 0
+
+        for device in devices:
+            try:
+                # Проверяем существование устройства
+                db.cursor.execute("SELECT id FROM devices WHERE id = ?", (device.get('id'),))
+                exists = db.cursor.fetchone()
+
+                if exists:
+                    # Обновляем
+                    db.cursor.execute('''
+                        UPDATE devices 
+                        SET name = ?, identifier = ?, type = ?, status = ?, updated_at = CURRENT_TIMESTAMP
+                        WHERE id = ?
+                    ''', (
+                        device.get('name', ''),
+                        device.get('identifier', ''),
+                        device.get('type', ''),
+                        device.get('status', ''),
+                        device.get('id')
+                    ))
+                    updated += 1
+                else:
+                    # Добавляем
+                    db.cursor.execute('''
+                        INSERT INTO devices (id, name, identifier, type, status)
+                        VALUES (?, ?, ?, ?, ?)
+                    ''', (
+                        device.get('id'),
+                        device.get('name', ''),
+                        device.get('identifier', ''),
+                        device.get('type', ''),
+                        device.get('status', '')
+                    ))
+                    added += 1
+
+                # Добавляем параметры устройства
+                device_info = api.get_device_info(device.get('id'))
+                if device_info and 'parameters' in device_info:
+                    for param in device_info['parameters']:
+                        # Проверяем существование параметра
+                        db.cursor.execute("SELECT id FROM parameters WHERE id = ?", (param.get('id'),))
+                        param_exists = db.cursor.fetchone()
+
+                        if not param_exists:
+                            db.cursor.execute('''
+                                INSERT INTO parameters 
+                                (id, device_id, name, description, code, unit, type, address, access, in_graphs)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ''', (
+                                param.get('id'),
+                                device.get('id'),
+                                param.get('name', ''),
+                                param.get('description', ''),
+                                param.get('code', ''),
+                                param.get('unit', ''),
+                                param.get('type', ''),
+                                param.get('address', ''),
+                                param.get('access', ''),
+                                param.get('in_graphs', 0)
+                            ))
+
+            except Exception as e:
+                logger.error(f"Ошибка обработки устройства {device.get('id')}: {e}")
+                continue
+
+        db.connection.commit()
+        flash(f'Устройства обновлены: добавлено {added}, обновлено {updated}', 'success')
+
+    except Exception as e:
+        flash(f'Ошибка обновления устройств: {str(e)}', 'error')
+        logger.error(f"Ошибка обновления устройств: {e}")
+
+    return redirect(url_for('admin_db'))
+
+
+@app.route('/admin/db/update-all', methods=['POST'])
+def admin_db_update_all():
+    """
+    Обновление всех данных для всех устройств
+    """
+    if not db or not db.connection:
+        flash('База данных не инициализирована', 'error')
+        return redirect(url_for('admin_db'))
+
+    if not api or not api.token:
+        flash('API не доступен', 'error')
+        return redirect(url_for('admin_db'))
+
+    try:
+        days_back = int(request.form.get('days_back', 1))
+        step = int(request.form.get('step', 60))
+
+        from datetime import datetime, timedelta
+        end_date = datetime.now()
+        start_date = end_date - timedelta(days=days_back)
+
+        start_str = start_date.strftime('%Y-%m-%d %H:%M:%S')
+        end_str = end_date.strftime('%Y-%m-%d %H:%M:%S')
+
+        flash(f'Начато обновление данных за {days_back} дн. с шагом {step} сек...', 'info')
+
+        # Обновляем данные для всех устройств
+        stats = db.add_all_devices_archive_data(api, start_str, end_str, step)
+
+        total_records = sum(s.get('total_records', 0) for s in stats)
+        devices_with_data = sum(1 for s in stats if s.get('total_records', 0) > 0)
+
+        flash(f'Обновление завершено: {len(stats)} устройств обработано, '
+              f'{devices_with_data} с данными, всего {total_records} записей', 'success')
+
+    except Exception as e:
+        flash(f'Ошибка обновления данных: {str(e)}', 'error')
+        logger.error(f"Ошибка обновления всех данных: {e}")
+
+    return redirect(url_for('admin_db'))
+
+
+@app.route('/admin/db/delete-device/<int:device_id>', methods=['POST'])
+def admin_db_delete_device(device_id):
+    """
+    Удаление устройства из БД
+    """
+    if not db or not db.connection:
+        flash('База данных не инициализирована', 'error')
+        return redirect(url_for('admin_db'))
+
+    try:
+        if db.delete_device_data(device_id):
+            flash(f'Устройство {device_id} и все его данные удалены', 'success')
+        else:
+            flash(f'Ошибка удаления устройства {device_id}', 'error')
+    except Exception as e:
+        flash(f'Ошибка: {str(e)}', 'error')
+
+    return redirect(url_for('admin_db'))
+
+
+@app.route('/admin/db/export')
+def admin_db_export():
+    """
+    Экспорт данных в JSON
+    """
+    if not db or not db.connection:
+        flash('База данных не инициализирована', 'error')
+        return redirect(url_for('admin_db'))
+
+    try:
+        from datetime import datetime
+        filename = f'export_{datetime.now().strftime("%Y%m%d_%H%M%S")}.json'
+
+        if db.export_to_json(output_file=filename):
+            flash(f'Данные экспортированы в {filename}', 'success')
+        else:
+            flash('Ошибка экспорта данных', 'error')
+    except Exception as e:
+        flash(f'Ошибка: {str(e)}', 'error')
+
+    return redirect(url_for('admin_db'))
+
+
+@app.route('/admin/db/stats')
+def admin_db_stats():
+    """
+    Детальная статистика по БД
+    """
+    if not db or not db.connection:
+        flash('База данных не инициализирована', 'error')
+        return redirect(url_for('admin_db'))
+
+    try:
+        stats = {}
+
+        # Статистика по устройствам
+        db.cursor.execute('''
+            SELECT 
+                COUNT(*) as total,
+                SUM(CASE WHEN status = 'online' THEN 1 ELSE 0 END) as online,
+                SUM(CASE WHEN status != 'online' THEN 1 ELSE 0 END) as offline
+            FROM devices
+        ''')
+        stats['devices'] = dict(db.cursor.fetchone())
+
+        # Статистика по параметрам
+        db.cursor.execute('''
+            SELECT 
+                COUNT(*) as total,
+                SUM(CASE WHEN in_graphs = 1 THEN 1 ELSE 0 END) as for_graphs
+            FROM parameters
+        ''')
+        stats['parameters'] = dict(db.cursor.fetchone())
+
+        # Статистика по архивам
+        db.cursor.execute('''
+            SELECT 
+                COUNT(*) as total_records,
+                COUNT(DISTINCT device_id) as devices_with_data,
+                COUNT(DISTINCT parameter_id) as parameters_with_data,
+                MIN(timestamp) as oldest_data,
+                MAX(timestamp) as newest_data
+            FROM parameter_data
+        ''')
+        archive_stats = dict(db.cursor.fetchone())
+
+        # ИСПРАВЛЕНО: используем dt.datetime
+        if archive_stats['oldest_data']:
+            archive_stats['oldest_data'] = dt.datetime.fromtimestamp(
+                archive_stats['oldest_data']
+            ).strftime('%d.%m.%Y %H:%M:%S')
+
+        if archive_stats['newest_data']:
+            archive_stats['newest_data'] = dt.datetime.fromtimestamp(
+                archive_stats['newest_data']
+            ).strftime('%d.%m.%Y %H:%M:%S')
+
+        stats['archive'] = archive_stats
+
+        # Топ устройств по количеству данных
+        db.cursor.execute('''
+            SELECT 
+                d.id, d.name,
+                COUNT(pd.id) as records_count,
+                MIN(pd.timestamp) as first_record,
+                MAX(pd.timestamp) as last_record
+            FROM devices d
+            LEFT JOIN parameter_data pd ON d.id = pd.device_id
+            GROUP BY d.id
+            ORDER BY records_count DESC
+            LIMIT 10
+        ''')
+        stats['top_devices'] = [dict(row) for row in db.cursor.fetchall()]
+
+        return jsonify(stats)
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
 
 
 if __name__ == '__main__':
