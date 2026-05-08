@@ -1,6 +1,7 @@
 """
 Модуль для работы с SQLite базой данных устройств Owen Cloud
 Использует SQLAlchemy ORM
+HW24
 """
 import os
 import json

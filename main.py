@@ -1,6 +1,7 @@
 """
 Flask приложение для отображения данных из Owen Cloud
 Использует SQLAlchemy ORM для работы с БД
+HW24
 """
 import datetime as dt
 from datetime import datetime

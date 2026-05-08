@@ -1,5 +1,6 @@
 """
 Модуль для работы с API Owen Cloud
+HW24
 """
 import os
 from dotenv import load_dotenv
